@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Computer Vision Demo</title>
+<meta name="claude:search" content="An interactive computer vision demo in a retro desktop-window style. Step through the four stages of a vision pipeline and try five techniques (object detection, segmentation, pattern recognition, motion tracking, 3D scene reconstruction) on an animated street scene or an uploaded image. Based on an Introduction to Computer Vision slide deck.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--desk:#c9c9c9;--face:#d4d4d4;--panel:#fff;--ink:#000;--blue:#0057d0;--blue-ink:#fff;--hi:#fff;--lo:#555;--note:#444;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--desk:#1b1b1d;--face:#38383b;--panel:#0f0f10;--ink:#eee;--blue:#1f5fc4;--hi:#5a5a5e;--lo:#0a0a0a;--note:#bbb}}
+:root[data-theme="dark"]{--desk:#1b1b1d;--face:#38383b;--panel:#0f0f10;--ink:#eee;--blue:#1f5fc4;--hi:#5a5a5e;--lo:#0a0a0a;--note:#bbb}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--desk);color:var(--ink);font:15px/1.5 "Courier Prime","Courier New",Courier,monospace;padding:16px}
+.win{max-width:960px;margin:0 auto;background:var(--face);border:2px solid var(--ink)}
+.bar{background:var(--blue);color:var(--blue-ink);padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.bar i{font-style:normal;display:flex;gap:4px}
+.bar b{width:18px;height:18px;background:var(--face);color:var(--ink);border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi);font-size:11px;line-height:12px;text-align:center}
+.body{padding:12px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+@media (max-width:760px){.body{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:2px solid var(--ink);padding:10px}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#000;border:2px solid var(--ink);cursor:crosshair}
+h1{margin:0 0 6px;font-size:26px;line-height:1.15;color:var(--blue)}
+h2{margin:12px 0 6px;font-size:15px}
+p{margin:0 0 8px}
+.note{color:var(--note);font-size:13px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button,.file{font:inherit;font-size:13px;color:var(--ink);background:var(--face);padding:5px 9px;cursor:pointer;border:2px solid;border-color:var(--hi) var(--lo) var(--lo) var(--hi)}
+button:active,button[aria-pressed="true"]{border-color:var(--lo) var(--hi) var(--hi) var(--lo);background:var(--blue);color:var(--blue-ink)}
+button:focus-visible,.file:focus-within{outline:2px dashed var(--ink);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file{position:relative;display:inline-block}
+#cap{min-height:96px;border:2px solid var(--ink);padding:8px;margin-top:10px;background:var(--face)}
+#cap b{display:block;color:var(--blue);margin-bottom:2px}
+input[type=range]{width:100%}
+ul{margin:0;padding-left:18px}
+.foot{padding:0 12px 12px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:760px){.foot{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="win">
+ <div class="bar"><span>Chrome Industries – vision_demo.exe</span><i><b>_</b><b>□</b><b>×</b></i></div>
+ <div class="body">
+  <div>
+   <canvas id="cv" aria-label="Live computer vision demo output"></canvas>
+   <div id="scrub" class="panel" style="margin-top:10px;display:none"><label for="ang">Turn the view</label><input id="ang" type="range" min="-40" max="40" value="0"></div>
+  </div>
+  <div class="panel">
+   <h1>Computer vision, hands on</h1>
+   <p>Computer vision lets machines interpret images and video. Pick a stage or technique, then watch what the system does with the frame.</p>
+   <h2>Source</h2>
+   <div class="btns">
+    <button id="bs" aria-pressed="true">Street scene</button>
+    <label class="file">Upload image<input id="up" type="file" accept="image/*"></label>
+    <button id="bp" aria-pressed="false">Pause</button>
+   </div>
+   <h2>How it works</h2>
+   <div class="btns" id="g1"></div>
+   <h2>Five techniques</h2>
+   <div class="btns" id="g2"></div>
+   <div id="cap" aria-live="polite"></div>
+  </div>
+ </div>
+ <div class="foot">
+  <div class="panel"><h2 style="margin-top:0">Tools behind the scenes</h2>
+   <ul><li>OpenCV: classic image processing, from loading images to camera calibration.</li><li>PyTorch and TensorFlow: deep learning frameworks.</li><li>YOLO (You Only Look Once): real-time object detection.</li></ul>
+   <p class="note" style="margin-top:8px">This demo uses plain pixel math in your browser. It has no trained model, so it finds regions but can’t name them.</p></div>
+  <div class="panel"><h2 style="margin-top:0">Where businesses use it</h2>
+   <ul><li>Quality control: spotting defects on production lines.</li><li>Security: tracking movement and alerting teams in real time.</li><li>Healthcare: analyzing X-rays, MRIs and CT scans.</li></ul></div>
+ </div>
+</div>
+<script>
+const W=320,H=200,N=W*H,TW=16,TH=18;
+const off=document.createElement('canvas');off.width=W;off.height=H;
+const o=off.getContext('2d',{willReadFrequently:true});
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+const out=ctx.createImageData(W,H);
+let src='scene',img=null,paused=false,T=0,lastTs=0,key='o',tpl=null,tplPos={x:38,y:42},tplDirty=true,prevG=null,tracks=[],nid=1,userAng=false;
+
+const MODES={
+ o:['orig','Original frame','Computers see a grid of numbers: 320 × 200 pixels, each with red, green and blue values.'],
+ p1:['gray','1. Image acquisition and preprocessing','A camera or sensor captures the frame. Here it is converted to grayscale and smoothed so noise doesn’t confuse later steps.'],
+ p2:['edges','2. Feature extraction','The system identifies key visual elements. A Sobel filter finds edges, the places where brightness changes sharply.'],
+ p3:['seg','3. Machine learning analysis (simplified)','Real systems compare features against trained models. This demo just groups similar colors to show how an image gets divided up.'],
+ p4:['boxes','4. Decision and output generation','The analysis becomes a result: boxes around candidate regions. A trained model such as YOLO would also name each one.'],
+ t1:['boxes','Object detection and classification','Identifies and categorizes objects in images or video. This demo finds the regions; naming them takes a trained model.'],
+ t2:['seg','Image segmentation','Divides an image into meaningful parts so a system knows where one object ends and another begins.'],
+ t3:['match','Pattern recognition','Finds recurring visual elements. Click the image to pick a patch and see where else it appears (green boxes).'],
+ t4:['motion','Motion analysis and tracking','Monitors how objects move and tracks several at once. Red marks what changed between frames; each trail follows one object.'],
+ t5:['scene','Scene reconstruction','Builds 3D structure from 2D images. Depth here is faked from brightness to show the idea; drag the slider to turn the view.']
+};
+const LAB={o:'Original',p1:'1 Capture',p2:'2 Features',p3:'3 Analyze',p4:'4 Output',t1:'Detection',t2:'Segmentation',t3:'Pattern',t4:'Motion',t5:'3D scene'};
+function mk(id,keys){const g=document.getElementById(id);keys.forEach(k=>{const b=document.createElement('button');b.textContent=LAB[k];b.dataset.k=k;b.setAttribute('aria-pressed','false');b.onclick=()=>pick(k);g.appendChild(b)})}
+mk('g1',['o','p1','p2','p3','p4']);mk('g2',['t1','t2','t3','t4','t5']);
+function pick(k){key=k;document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+ const m=MODES[k];document.getElementById('cap').innerHTML='<b></b><span></span>';
+ const c=document.getElementById('cap');c.firstChild.textContent=m[1];c.lastChild.textContent=m[2];
+ document.getElementById('scrub').style.display=m[0]==='scene'?'block':'none';
+ if(m[0]==='match')tplDirty=true;prevG=null;tracks=[]}
+pick('o');
+
+function car(x,y,c){o.fillStyle=c;o.fillRect(x,y,44,16);o.fillRect(x+10,y-9,24,10);o.fillStyle='#111';o.beginPath();o.arc(x+10,y+16,5,0,7);o.arc(x+34,y+16,5,0,7);o.fill()}
+const P=(v,f)=>(((T*.001*v+f)%(W+100))+(W+100))%(W+100)-60;
+function scene(){
+ o.fillStyle='#7ec8e3';o.fillRect(0,0,W,H);
+ o.fillStyle='#5d4037';o.fillRect(28,26,92,104);
+ o.fillStyle='#455a64';o.fillRect(190,50,110,80);
+ o.fillStyle='#ffe082';for(let i=0;i<4;i++)for(let j=0;j<3;j++)o.fillRect(40+i*20,44+j*24,12,14);
+ o.fillStyle='#bdbdbd';o.fillRect(0,128,W,12);
+ o.fillStyle='#424242';o.fillRect(0,140,W,60);
+ o.fillStyle='#fff';for(let x=0;x<W;x+=40)o.fillRect(x,172,22,3);
+ car(P(50,0),146,'#e53935');car(P(-40,150),178,'#fdd835');car(P(70,60),178,'#43a047');
+ const px=P(14,90)+20;o.fillStyle='#ab47bc';o.fillRect(px,112,12,26);o.fillStyle='#ffcc80';o.beginPath();o.arc(px+6,106,5,0,7);o.fill()}
+function frame(){
+ o.clearRect(0,0,W,H);
+ if(src==='img'&&img){const s=Math.max(W/img.width,H/img.height),w=img.width*s,h=img.height*s;o.drawImage(img,(W-w)/2,(H-h)/2,w,h)}else scene();
+ return o.getImageData(0,0,W,H)}
+function grayOf(d){const g=new Float32Array(N),a=d.data;for(let i=0;i<N;i++)g[i]=.299*a[i*4]+.587*a[i*4+1]+.114*a[i*4+2];return g}
+function blur(g){const r=new Float32Array(N);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){let s=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)s+=g[(y+j)*W+x+i];r[y*W+x]=s/9}return r}
+function put(f){const a=out.data;for(let i=0;i<N;i++){const c=f(i);a[i*4]=c[0];a[i*4+1]=c[1];a[i*4+2]=c[2];a[i*4+3]=255}ctx.putImageData(out,0,0)}
+function orig(d,dim){const a=out.data,s=d.data;for(let i=0;i<N*4;i+=4){a[i]=s[i]*dim;a[i+1]=s[i+1]*dim;a[i+2]=s[i+2]*dim;a[i+3]=255}ctx.putImageData(out,0,0)}
+
+function segment(d){
+ const a=d.data,q=new Uint8Array(N),lab=new Int32Array(N).fill(-1),st=new Int32Array(N),comps=[];
+ for(let i=0;i<N;i++)q[i]=((a[i*4]>>6)<<4)|((a[i*4+1]>>6)<<2)|(a[i*4+2]>>6);
+ for(let s=0;s<N;s++){if(lab[s]>=0)continue;const id=comps.length,c={area:0,x0:W,y0:H,x1:0,y1:0,r:0,g:0,b:0};let sp=0;st[sp++]=s;lab[s]=id;
+  while(sp){const p=st[--sp],x=p%W,y=p/W|0;c.area++;c.r+=a[p*4];c.g+=a[p*4+1];c.b+=a[p*4+2];
+   if(x<c.x0)c.x0=x;if(x>c.x1)c.x1=x;if(y<c.y0)c.y0=y;if(y>c.y1)c.y1=y;
+   if(x>0&&lab[p-1]<0&&q[p-1]===q[p]){lab[p-1]=id;st[sp++]=p-1}
+   if(x<W-1&&lab[p+1]<0&&q[p+1]===q[p]){lab[p+1]=id;st[sp++]=p+1}
+   if(y>0&&lab[p-W]<0&&q[p-W]===q[p]){lab[p-W]=id;st[sp++]=p-W}
+   if(y<H-1&&lab[p+W]<0&&q[p+W]===q[p]){lab[p+W]=id;st[sp++]=p+W}}
+  comps.push(c)}
+ return{lab,comps}}
+
+function render(){
+ const d=frame(),m=MODES[key][0],a=d.data;
+ if(m==='orig'){orig(d,1)}
+ else if(m==='gray'){const g=blur(grayOf(d));put(i=>[g[i],g[i],g[i]])}
+ else if(m==='edges'){const g=blur(grayOf(d));put(i=>{const x=i%W,y=i/W|0;if(x<1||y<1||x>W-2||y>H-2)return[255,255,255];
+   const gx=g[i-W+1]+2*g[i+1]+g[i+W+1]-g[i-W-1]-2*g[i-1]-g[i+W-1],gy=g[i+W-1]+2*g[i+W]+g[i+W+1]-g[i-W-1]-2*g[i-W]-g[i-W+1];
+   const e=Math.min(1,Math.hypot(gx,gy)/200);return[255-e*255,255-e*168,255-e*51]})}
+ else if(m==='seg'){const {lab,comps}=segment(d);put(i=>{const c=comps[lab[i]];if(c.area<120)return[a[i*4]*.6,a[i*4+1]*.6,a[i*4+2]*.6];
+   const x=i%W,y=i/W|0;if((x<W-1&&lab[i+1]!==lab[i]&&comps[lab[i+1]].area>=120)||(y<H-1&&lab[i+W]!==lab[i]&&comps[lab[i+W]].area>=120))return[0,0,0];
+   return[c.r/c.area,c.g/c.area,c.b/c.area]})}
+ else if(m==='boxes'){orig(d,.55);const {comps}=segment(d);let n=0;ctx.lineWidth=1.5;ctx.font='10px monospace';
+   comps.forEach(c=>{if(c.area<250||c.area>N*.2)return;n++;ctx.strokeStyle='#00e000';ctx.strokeRect(c.x0+.5,c.y0+.5,c.x1-c.x0,c.y1-c.y0);
+   ctx.fillStyle='#00e000';ctx.fillRect(c.x0,Math.max(0,c.y0-11),62,11);ctx.fillStyle='#000';ctx.fillText('region '+n,c.x0+2,Math.max(9,c.y0-2))})}
+ else if(m==='match'){orig(d,.6);const g=grayOf(d);
+   if(tplDirty||!tpl){tpl=new Float32Array(TW*TH);for(let j=0;j<TH;j++)for(let i=0;i<TW;i++)tpl[j*TW+i]=g[(tplPos.y+j)*W+tplPos.x+i];tplDirty=false}
+   const cand=[];for(let y=0;y<=H-TH;y+=2)for(let x=0;x<=W-TW;x+=2){let s=0;for(let j=0;j<TH;j++){const r=(y+j)*W+x,t=j*TW;for(let i=0;i<TW;i++)s+=Math.abs(g[r+i]-tpl[t+i])}
+     if(s/(TW*TH)<14)cand.push([s,x,y])}
+   cand.sort((p,q)=>p[0]-q[0]);const pick=[];for(const c of cand){if(pick.length>=14)break;if(pick.every(p=>Math.abs(p[1]-c[1])>12||Math.abs(p[2]-c[2])>14))pick.push(c)}
+   ctx.lineWidth=1.5;ctx.strokeStyle='#00e000';pick.forEach(c=>ctx.strokeRect(c[1]+.5,c[2]+.5,TW,TH));
+   ctx.strokeStyle='#4da3ff';ctx.setLineDash([3,2]);ctx.strokeRect(tplPos.x+.5,tplPos.y+.5,TW,TH);ctx.setLineDash([]);
+   ctx.fillStyle='#fff';ctx.font='10px monospace';ctx.fillText('matches: '+pick.length,4,H-6)}
+ else if(m==='motion'){motion(d)}
+ else if(m==='scene'){const g=grayOf(d);const ang=userAng?+document.getElementById('ang').value:25*Math.sin(T/1100);if(!userAng)document.getElementById('ang').value=ang;
+   const sn=Math.sin(ang*Math.PI/180),A=out.data;for(let i=0;i<N*4;i+=4){A[i]=16;A[i+1]=16;A[i+2]=40;A[i+3]=255}
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,z=g[i]/255-.5,nx=Math.round(x+z*90*sn+(x-W/2)*-.15*Math.abs(sn));if(nx<0||nx>=W-1)continue;
+    const k=(y*W+nx)*4;A[k]=A[k+4]=a[i*4];A[k+1]=A[k+5]=a[i*4+1];A[k+2]=A[k+6]=a[i*4+2]}
+   ctx.putImageData(out,0,0)}
+}
+function motion(d){
+ if(src==='img'){orig(d,.4);ctx.fillStyle='#fff';ctx.font='12px monospace';ctx.fillText('A still image has no motion.',12,H/2);ctx.fillText('Switch to the street scene.',12,H/2+16);return}
+ const g=grayOf(d),a=out.data,s=d.data;a.set(s);const GX=W/8,GY=H/8,cnt=new Uint8Array(GX*GY);
+ if(prevG)for(let i=0;i<N;i++)if(Math.abs(g[i]-prevG[i])>30){a[i*4]=255;a[i*4+1]=40;a[i*4+2]=40;cnt[(i/W>>3)*GX+((i%W)>>3)]++}
+ prevG=g;ctx.putImageData(out,0,0);
+ if(!paused){const seen=new Uint8Array(GX*GY),cl=[];
+  for(let s0=0;s0<cnt.length;s0++){if(seen[s0]||cnt[s0]<10)continue;const st=[s0];seen[s0]=1;let n=0,sx=0,sy=0;
+   while(st.length){const p=st.pop(),cx=p%GX,cy=p/GX|0;n++;sx+=cx*8+4;sy+=cy*8+4;
+    for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const nx=cx+i,ny=cy+j;if(nx<0||ny<0||nx>=GX||ny>=GY)continue;const q=ny*GX+nx;if(!seen[q]&&cnt[q]>=10){seen[q]=1;st.push(q)}}}
+   if(n>=2)cl.push({x:sx/n,y:sy/n})}
+  tracks.forEach(t=>t.used=false);
+  cl.forEach(c=>{let b=null,bd=50;tracks.forEach(t=>{const dd=Math.hypot(t.x-c.x,t.y-c.y);if(!t.used&&dd<bd){bd=dd;b=t}});
+   if(b){b.x=c.x;b.y=c.y;b.used=true;b.miss=0;b.trail.push([c.x,c.y]);if(b.trail.length>40)b.trail.shift()}
+   else tracks.push({id:nid++,x:c.x,y:c.y,used:true,miss:0,trail:[[c.x,c.y]]})});
+  tracks.forEach(t=>{if(!t.used)t.miss++});tracks=tracks.filter(t=>t.miss<8)}
+ const col=['#4da3ff','#ffd400','#00e000','#ff8a00','#d36bff'];ctx.lineWidth=2;ctx.font='11px monospace';
+ tracks.forEach(t=>{ctx.strokeStyle=col[t.id%5];ctx.beginPath();t.trail.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();ctx.fillStyle=col[t.id%5];ctx.fillText('#'+t.id,t.x+6,t.y-6)})}
+
+function loop(ts){const dt=Math.min(100,ts-lastTs);if(dt>=60){lastTs=ts;if(!paused)T+=dt;render()}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+document.getElementById('bp').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause';e.target.setAttribute('aria-pressed',paused)};
+document.getElementById('bs').onclick=()=>setSrc('scene');
+document.getElementById('up').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{img=im;setSrc('img')};im.src=URL.createObjectURL(f)};
+function setSrc(s){src=s;tplPos=s==='img'?{x:W/2-8,y:H/2-9}:{x:38,y:42};tplDirty=true;prevG=null;tracks=[];document.getElementById('bs').setAttribute('aria-pressed',s==='scene')}
+document.getElementById('ang').oninput=()=>{userAng=true};
+cv.onclick=e=>{if(MODES[key][0]!=='match')return;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+ tplPos={x:Math.max(0,Math.min(W-TW,Math.round(x-TW/2))),y:Math.max(0,Math.min(H-TH,Math.round(y-TH/2)))};tplDirty=true};
+</script>
+</body>
+</html>
